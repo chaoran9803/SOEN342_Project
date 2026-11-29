@@ -22,6 +22,15 @@ public class ReferralCatalog {
         return false;
     }
 
+    public Referral findValidReferral(Patient patient, HealthcareProfessional professional) {
+        for (Referral referral : referrals) {
+            if (referral.isValidFor(patient, professional)) {
+                return referral;
+            }
+        }
+        return null;
+    }
+
     private String generateId() {
         return "R" + (referrals.size() + 1);
     }

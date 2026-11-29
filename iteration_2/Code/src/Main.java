@@ -9,6 +9,10 @@ import domain.ProfessionalCatalog;
 import domain.ReferralCatalog;
 import domain.ServiceCatalog;
 import presentation.ConsoleUI;
+import datasource.CalendarExportGateway;
+import domain.CalendarExportController;
+import java.time.ZoneId;
+
 
 public class Main {
 
@@ -30,7 +34,12 @@ public class Main {
                 serviceCatalog, appointmentCatalog, referralCatalog, csvGateway);
         AvailabilityController availabilityController = new AvailabilityController(professionalCatalog,
                 locationCatalog, new DateController(), csvGateway);
+        CalendarExportController calendarExportController =
+                new CalendarExportController(
+                        appointmentCatalog,
+                        new CalendarExportGateway(),
+                        ZoneId.of("America/Toronto"));
 
-        new ConsoleUI(bookingController, availabilityController).start();
+        new ConsoleUI(bookingController, availabilityController, calendarExportController).start();
     }
 }

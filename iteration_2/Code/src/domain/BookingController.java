@@ -45,11 +45,21 @@ public class BookingController {
         if (slot == null || !slot.isAt(locationId)) {
             throw new IllegalArgumentException("Slot " + slotId + " not found");
         }
-        if (service.requiresReferral() && !referralCatalog.hasValidReferral(patient, professional)) {
-            throw new IllegalArgumentException(service.getName() + " requires a valid referral");
+
+        Referral referral = null;
+
+        if (service.requiresReferral()) {
+            referral = referralCatalog.findValidReferral(patient, professional);
+
+            if (referral == null) {
+                throw new IllegalArgumentException(
+                        service.getName() + " requires a valid referral"
+                );
+            }
         }
+
         Appointment appointment = appointmentCatalog.createIfAvailable(patient, professional, service, slot,
-                Status.BOOKED);
+                Status.BOOKED, referral);
         if (appointment == null) {
             throw new IllegalArgumentException("Slot " + slotId + " is no longer available");
         }

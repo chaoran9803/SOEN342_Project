@@ -23,6 +23,9 @@ public class Referral {
                 && patient == otherPatient
                 && professional.hasSpecialty(specialty.getName());
     }
+    public Specialty getSpecialty() {
+        return specialty;
+    }
 
     public String getReferralId() {
         return referralId;

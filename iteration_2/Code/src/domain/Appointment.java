@@ -11,6 +11,7 @@ public class Appointment {
     private HealthcareProfessional professional;
     private Service service;
     private AvailabilitySlot slot;
+    private Referral referral;
 
     public Appointment(String appointmentId, Patient patient, HealthcareProfessional professional,
                        Service service, AvailabilitySlot slot, Status status) {
@@ -20,6 +21,18 @@ public class Appointment {
         this.service = service;
         this.slot = slot;
         this.status = status;
+        this.dateTime = slot.getDate().atTime(slot.getStartTime());
+    }
+
+    public Appointment(String appointmentId, Patient patient, HealthcareProfessional professional,
+                       Service service, AvailabilitySlot slot, Status status, Referral referral) {
+        this.appointmentId = appointmentId;
+        this.patient = patient;
+        this.professional = professional;
+        this.service = service;
+        this.slot = slot;
+        this.status = status;
+        this.referral = referral;
         this.dateTime = slot.getDate().atTime(slot.getStartTime());
     }
 
@@ -49,6 +62,10 @@ public class Appointment {
 
     public AvailabilitySlot getSlot() {
         return slot;
+    }
+
+    public Referral getReferral() {
+        return referral;
     }
 
     @Override

@@ -21,16 +21,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
+import domain.CalendarExportController;
+import java.nio.file.Path;
+
 
 public class ConsoleUI {
 
     private Scanner scanner = new Scanner(System.in);
     private BookingController bookingController;
     private AvailabilityController availabilityController;
+    private CalendarExportController calendarExportController;
 
-    public ConsoleUI(BookingController bookingController, AvailabilityController availabilityController) {
+
+    public ConsoleUI(BookingController bookingController, AvailabilityController availabilityController,
+                     CalendarExportController calendarExportController) {
         this.bookingController = bookingController;
         this.availabilityController = availabilityController;
+        this.calendarExportController = calendarExportController;
     }
 
     public void start() {
@@ -64,6 +71,9 @@ public class ConsoleUI {
                     case "8":
                         viewAppointments();
                         break;
+                    case "9":
+                        exportCalendar();
+                        break;
                     case "0":
                         break;
                     default:
@@ -90,6 +100,7 @@ public class ConsoleUI {
         System.out.println("6. Book appointment");
         System.out.println("7. Create referral");
         System.out.println("8. View appointments");
+        System.out.println("9. Export appointments to iCalendar (.ics)");
         System.out.println("0. Exit");
     }
 
@@ -186,6 +197,47 @@ public class ConsoleUI {
         for (Appointment appointment : bookingController.getAppointments()) {
             System.out.println(appointment);
         }
+    }
+
+    private void exportCalendar() throws IOException {
+        String type = read(
+                "Export by: 1) Professional  2) Patient  3) Referral specialty"
+        );
+
+        String id = read(type.equals("3")
+                ? "Requested referral specialty (e.g. Cardiology)"
+                : "Professional ID or Patient ID");
+
+        LocalDate fromDate = readDate(
+                "Start date YYYY-MM-DD (blank = today)"
+        );
+
+        Path destination = Path.of(
+                read("Output file (e.g. data/appointments.ics)")
+        );
+
+        int count;
+
+        if (type.equals("1")) {
+            count = calendarExportController.exportForProfessional(
+                    id, fromDate, destination
+            );
+        } else if (type.equals("2")) {
+            count = calendarExportController.exportForPatient(
+                    id, fromDate, destination
+            );
+        } else if (type.equals("3")) {
+            count = calendarExportController.exportForReferralSpecialty(
+                    id, fromDate, destination
+            );
+        } else {
+            System.out.println("Unknown export type.");
+            return;
+        }
+
+        System.out.println(
+                "Exported " + count + " appointment(s) to " + destination
+        );
     }
 
     private String selectPatient() {

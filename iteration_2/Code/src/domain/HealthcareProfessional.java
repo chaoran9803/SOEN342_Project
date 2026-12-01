@@ -76,24 +76,33 @@ public class HealthcareProfessional extends Professional {
         return null;
     }
 
-    public int addAvailability(List<LocalDate> dates, LocalTime startTime, LocalTime endTime, ClinicLocation location) {
-        int created = 0;
+    public AvailabilityResult addAvailability(List<LocalDate> dates, LocalTime startTime, LocalTime endTime,
+                                              ClinicLocation location) {
+        AvailabilityResult result = new AvailabilityResult();
         for (LocalDate date : dates) {
-            if (addSlot(date, startTime, endTime, location) != null) {
-                created++;
+            AvailabilitySlot conflict = findOverlappingSlot(date, startTime, endTime);
+            if (conflict != null) {
+                result.addSkipped(date + " " + startTime + "-" + endTime + " skipped: overlaps existing slot "
+                        + conflict.getSlotId() + " (" + conflict.getStartTime() + "-" + conflict.getEndTime() + ")");
+            } else {
+                result.addCreated(addSlot(date, startTime, endTime, location));
             }
         }
-        return created;
+        return result;
+    }
+
+    public AvailabilitySlot findOverlappingSlot(LocalDate date, LocalTime startTime, LocalTime endTime) {
+        for (AvailabilitySlot slot : slots) {
+            if (slot.overlaps(date, startTime, endTime)) {
+                return slot;
+            }
+        }
+        return null;
     }
 
     public AvailabilitySlot addSlot(LocalDate date, LocalTime startTime, LocalTime endTime, ClinicLocation location) {
-        if (!endTime.isAfter(startTime)) {
+        if (!endTime.isAfter(startTime) || findOverlappingSlot(date, startTime, endTime) != null) {
             return null;
-        }
-        for (AvailabilitySlot slot : slots) {
-            if (slot.overlaps(date, startTime, endTime)) {
-                return null;
-            }
         }
         String slotId = getProfessionalId() + "-" + (slots.size() + 1);
         AvailabilitySlot slot = new AvailabilitySlot(slotId, this, location, date, startTime, endTime);

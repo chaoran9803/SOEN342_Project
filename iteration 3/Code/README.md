@@ -14,7 +14,7 @@ Run every command from this `Code` folder.
 | Jar | Used for |
 |---|---|
 | `sqlite-jdbc-3.53.1.0.jar` | SQLite database driver |
-| `ical4j-4.3.0.jar` | iCalendar (.ics) library |
+| `ical4j-4.3.0.jar` | iCalendar (.ics) library, used by `CalendarExportGateway` |
 | `slf4j-api-2.0.12.jar`, `commons-codec-1.17.0.jar`, `commons-lang3-3.18.0.jar`, `threeten-extra-1.8.0.jar` | Libraries iCal4j needs |
 | `slf4j-nop-2.0.12.jar` | Turns off library log messages |
 
@@ -70,10 +70,11 @@ New in Iteration III (menu 11-17):
 - **12 Close appointment** – marks it COMPLETED and records free-text *additional notes* (fees, prescriptions, follow-up – payments and RAMQ transfer are out of scope).
 - **13-17 Waitlist** – request, view, change priority (1 = highest), remove, and offer a slot to a waitlisted patient (the offer is made by phone; if the patient declines, staff can remove them).
 - Booking now enforces the business rules from `OCL Constraints.md`: start before end, within the professional's availability, no double booking of professionals or resources ((9:00-9:30) and (9:30-10:00) do not overlap).
+- **9 Export to iCalendar** – by professional, patient or referral specialty, from today unless a start date is given. Cancelled appointments are left out. Each event only has the time, "Medical appointment" and the clinic location: no patient name, RAMQ number, insurance, diagnosis or notes.
 - A `clinic.db` from an older version is upgraded automatically (new columns `appointment.notes`, `referral.referring_professional`, new table `waitlist_entry`).
 
 ## Layers
 
 - `presentation` – `ConsoleUI` (menu); talks only to the controllers
 - `domain` – controllers (`BookingController`, `AvailabilityController`, `ResourceController`, `CalendarExportController`, `DateController`), catalogs and domain classes
-- `datasource` – `Database` (gateway to SQLite), one data mapper per persisted class, `CsvGateway` (CSV import/export) and `CalendarExportGateway` (.ics export)
+- `datasource` – `Database` (gateway to SQLite), one data mapper per persisted class, `CsvGateway` (CSV import/export) and `CalendarExportGateway` (Gateway pattern: the only class that uses iCal4j; builds a `Calendar` with one `VEvent` per appointment and writes it with `CalendarOutputter`)

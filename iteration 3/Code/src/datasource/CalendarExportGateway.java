@@ -3,6 +3,21 @@ package datasource;
 import domain.Appointment;
 import domain.AvailabilitySlot;
 import domain.Status;
+import net.fortuna.ical4j.data.CalendarOutputter;
+import net.fortuna.ical4j.model.Calendar;
+import net.fortuna.ical4j.model.component.VEvent;
+import net.fortuna.ical4j.model.property.DtEnd;
+import net.fortuna.ical4j.model.property.DtStamp;
+import net.fortuna.ical4j.model.property.DtStart;
+import net.fortuna.ical4j.model.property.Location;
+import net.fortuna.ical4j.model.property.ProdId;
+import net.fortuna.ical4j.model.property.Summary;
+import net.fortuna.ical4j.model.property.Uid;
+import net.fortuna.ical4j.model.property.immutable.ImmutableCalScale;
+import net.fortuna.ical4j.model.property.immutable.ImmutableClazz;
+import net.fortuna.ical4j.model.property.immutable.ImmutableMethod;
+import net.fortuna.ical4j.model.property.immutable.ImmutableStatus;
+import net.fortuna.ical4j.model.property.immutable.ImmutableVersion;
 
 import java.io.IOException;
 import java.io.Writer;
@@ -12,7 +27,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -20,10 +34,16 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Gateway between the domain layer and the iCal4j library.
+ * The domain only calls {@link #exportAppointments}; everything that depends on iCal4j stays in this class.
+ * Only non-confidential data is written: the time, a generic summary and the clinic location
+ * (no patient name, RAMQ number, insurance, diagnosis or notes).
+ */
 public final class CalendarExportGateway {
-    private static final DateTimeFormatter UTC_TIME =
-            DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT)
-                    .withZone(ZoneId.of("UTC"));
+    private static final String PRODUCT_ID = "-//SOEN342//Appointment Tracking System//EN";
+    private static final String SUMMARY = "Medical appointment";
+
     private final Clock clock;
 
     public CalendarExportGateway() {
@@ -34,7 +54,7 @@ public final class CalendarExportGateway {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /** Writes one VCALENDAR containing a VEVENT for each non-cancelled appointment. */
+    /** Writes one VCALENDAR containing a VEVENT for each non-cancelled appointment. Returns the number of events. */
     public int exportAppointments(List<Appointment> appointments, Path output, ZoneId clinicZone)
             throws IOException {
         Objects.requireNonNull(appointments, "appointments");
@@ -45,90 +65,57 @@ public final class CalendarExportGateway {
             throw new IllegalArgumentException("Output filename must end in .ics");
         }
 
-        List<Appointment> events = new ArrayList<>();
+        List<Appointment> selected = new ArrayList<>();
         for (Appointment appointment : appointments) {
-            if (appointment == null || appointment.getStatus() == Status.CANCELLED) {
-                continue;
+            if (appointment != null && appointment.getStatus() != Status.CANCELLED) {
+                selected.add(appointment);
             }
-            AvailabilitySlot slot = Objects.requireNonNull(appointment.getSlot(), "appointment slot");
-            if (!slot.getEndTime().isAfter(slot.getStartTime())) {
-                throw new IllegalArgumentException("Invalid time interval for appointment "
-                        + appointment.getAppointmentId());
-            }
-            events.add(appointment);
         }
-        events.sort(Comparator.comparing(a -> a.getSlot().getDate().atTime(a.getSlot().getStartTime())));
+        selected.sort(Comparator.comparing(a -> a.getSlot().getDate().atTime(a.getSlot().getStartTime())));
+
+        Calendar calendar = new Calendar();
+        calendar.add(new ProdId(PRODUCT_ID));
+        calendar.add(ImmutableVersion.VERSION_2_0);
+        calendar.add(ImmutableCalScale.GREGORIAN);
+        calendar.add(ImmutableMethod.PUBLISH);
+        for (Appointment appointment : selected) {
+            calendar.add(toEvent(appointment, clinicZone));
+        }
 
         Path directory = output.toAbsolutePath().getParent();
         if (directory != null) {
             Files.createDirectories(directory);
         }
         try (Writer writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
-            writeLine(writer, "BEGIN:VCALENDAR");
-            writeLine(writer, "VERSION:2.0");
-            writeLine(writer, "PRODID:-//SOEN342//Appointment Tracking System//EN");
-            writeLine(writer, "CALSCALE:GREGORIAN");
-            writeLine(writer, "METHOD:PUBLISH");
-            for (Appointment appointment : events) {
-                writeEvent(writer, appointment, clinicZone);
-            }
-            writeLine(writer, "END:VCALENDAR");
+            // validating=false: an empty calendar (no matching appointment) is still written as a valid file
+            new CalendarOutputter(false).output(calendar, writer);
         }
-        return events.size();
+        return selected.size();
     }
 
-    private void writeEvent(Writer writer, Appointment appointment, ZoneId clinicZone)
-            throws IOException {
-        AvailabilitySlot slot = appointment.getSlot();
+    private VEvent toEvent(Appointment appointment, ZoneId clinicZone) {
+        AvailabilitySlot slot = Objects.requireNonNull(appointment.getSlot(), "appointment slot");
         Instant start = slot.getDate().atTime(slot.getStartTime()).atZone(clinicZone).toInstant();
         Instant end = slot.getDate().atTime(slot.getEndTime()).atZone(clinicZone).toInstant();
         if (!end.isAfter(start)) {
-            throw new IllegalArgumentException("Invalid event interval for appointment "
+            throw new IllegalArgumentException("Invalid time interval for appointment "
                     + appointment.getAppointmentId());
         }
-        String stableId = UUID.nameUUIDFromBytes(
-                ("soen342:appointment:" + appointment.getAppointmentId())
-                        .getBytes(StandardCharsets.UTF_8)).toString();
+        String uid = UUID.nameUUIDFromBytes(("soen342:appointment:" + appointment.getAppointmentId())
+                .getBytes(StandardCharsets.UTF_8)) + "@soen342.local";
 
-        writeLine(writer, "BEGIN:VEVENT");
-        writeLine(writer, "UID:" + stableId + "@soen342.local");
-        writeLine(writer, "DTSTAMP:" + UTC_TIME.format(clock.instant()));
-        writeLine(writer, "DTSTART:" + UTC_TIME.format(start));
-        writeLine(writer, "DTEND:" + UTC_TIME.format(end));
-        writeLine(writer, "SUMMARY:Medical appointment");
-        writeLine(writer, "CLASS:PRIVATE");
-        writeLine(writer, "STATUS:CONFIRMED");
-        if (slot.getLocation() != null) {
-            String clinicName = slot.getLocation().getName();
-            if (clinicName != null && !clinicName.isBlank()) {
-                writeLine(writer, "LOCATION:" + escapeText(clinicName));
-            }
+        VEvent event = new VEvent(false);
+        event.add(new Uid(uid));
+        event.add(new DtStamp(clock.instant()));
+        event.add(new DtStart<>(start));
+        event.add(new DtEnd<>(end));
+        event.add(new Summary(SUMMARY));
+        event.add(ImmutableClazz.PRIVATE);
+        event.add(ImmutableStatus.VEVENT_CONFIRMED);
+        if (slot.getLocation() != null && slot.getLocation().getName() != null
+                && !slot.getLocation().getName().isBlank()) {
+            event.add(new Location(slot.getLocation().getName()));
         }
-        writeLine(writer, "END:VEVENT");
-    }
-
-    private static String escapeText(String value) {
-        return value.replace("\\", "\\\\")
-                .replace("\r\n", "\n").replace("\r", "\n")
-                .replace("\n", "\\n")
-                .replace(",", "\\,")
-                .replace(";", "\\;");
-    }
-
-    private static void writeLine(Writer writer, String logicalLine) throws IOException {
-        int currentBytes = 0;
-        for (int i = 0; i < logicalLine.length();) {
-            int codePoint = logicalLine.codePointAt(i);
-            String next = new String(Character.toChars(codePoint));
-            int byteCount = next.getBytes(StandardCharsets.UTF_8).length;
-            if (currentBytes + byteCount > 75) {
-                writer.write("\r\n ");
-                currentBytes = 1; // the continuation space counts toward 75 octets
-            }
-            writer.write(next);
-            currentBytes += byteCount;
-            i += Character.charCount(codePoint);
-        }
-        writer.write("\r\n");
+        return event;
     }
 }

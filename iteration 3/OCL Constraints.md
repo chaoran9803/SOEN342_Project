@@ -1,6 +1,6 @@
 # OCL Constraints – Iteration III
 
-Names below follow the UML class diagram (`Appointment`, `AvailabilitySlot`, `HealthcareProfessional`, `Referral`, `Resource`, `Status`).
+Names below follow the UML class diagram (`Appointment`, `AppointmentCatalog`, `AvailabilitySlot`, `HealthcareProfessional`, `Referral`, `Resource`, `Status`) and its role names (`appointments`, `professional`, `slot`, `slots`, `resources`, `specialty`, `status`).
 An appointment's time comes from its availability slot: `date = slot.date`, `startTime = slot.startTime`, `endTime = slot.endTime`.
 Two time ranges overlap only if one starts before the other ends, so (9:00-9:30) and (9:30-10:00) do **not** overlap.
 
@@ -35,12 +35,11 @@ Enforced in: `BookingController.createReferral()` (rejects a blank referring pro
 
 ```ocl
 context Referral
-inv HasSpecialtyOrProfessional:
+inv HasRequestedSpecialty:
     not self.specialty.oclIsUndefined()
-    or not self.requestedProfessional.oclIsUndefined()
 ```
 
-In our design the requested specialty is mandatory (multiplicity 1), so the invariant always holds; `requestedProfessional` is the optional (0..1) alternative.
+In our design a referral always requests a specialty (association `Referral` → `Specialty`, role `specialty`, multiplicity 1); the professional is chosen when the appointment is booked, among the professionals of that specialty. Requiring the specialty therefore satisfies "a requested specialty or professional".
 Enforced in: `BookingController.createReferral()` and column `referral.specialty_name NOT NULL`.
 
 ---
@@ -65,15 +64,17 @@ Enforced in: `AppointmentCatalog.checkBooking()` – the slot must belong to the
 ### 5. A professional may not be double booked
 
 ```ocl
-context HealthcareProfessional
-inv NoDoubleBooking:
+context AppointmentCatalog
+inv NoProfessionalDoubleBooking:
     self.appointments->select(a | a.status <> Status::CANCELLED)
-        ->forAll(a1, a2 | a1 <> a2 implies
-            (a1.slot.date <> a2.slot.date
-             or a1.slot.endTime <= a2.slot.startTime
-             or a2.slot.endTime <= a1.slot.startTime))
+        ->forAll(a1, a2 |
+            (a1 <> a2 and a1.professional = a2.professional)
+            implies (a1.slot.date <> a2.slot.date
+                     or a1.slot.endTime <= a2.slot.startTime
+                     or a2.slot.endTime <= a1.slot.startTime))
 ```
 
+The context is `AppointmentCatalog` because the associations from `Appointment` to `HealthcareProfessional` and to `Resource` are navigable only from `Appointment`; the catalog reaches every appointment through its `appointments` role.
 Enforced in: `AppointmentCatalog.checkBooking()` – rejects a slot that is already booked or that overlaps another active appointment of the same professional.
 
 ---
@@ -81,13 +82,14 @@ Enforced in: `AppointmentCatalog.checkBooking()` – rejects a slot that is alre
 ### 6. No resource may be double booked
 
 ```ocl
-context Resource
-inv NoDoubleBooking:
+context AppointmentCatalog
+inv NoResourceDoubleBooking:
     self.appointments->select(a | a.status <> Status::CANCELLED)
-        ->forAll(a1, a2 | a1 <> a2 implies
-            (a1.slot.date <> a2.slot.date
-             or a1.slot.endTime <= a2.slot.startTime
-             or a2.slot.endTime <= a1.slot.startTime))
+        ->forAll(a1, a2 |
+            (a1 <> a2 and a1.resources->intersection(a2.resources)->notEmpty())
+            implies (a1.slot.date <> a2.slot.date
+                     or a1.slot.endTime <= a2.slot.startTime
+                     or a2.slot.endTime <= a1.slot.startTime))
 ```
 
 Enforced in: `AppointmentCatalog.isResourceFree()` called by `ResourceController.assignResources()`.

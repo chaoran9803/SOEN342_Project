@@ -35,6 +35,7 @@ public class AppointmentMapper {
                     professional.findSlot(row.get("slot_id")),
                     Status.valueOf(row.get("status")),
                     referrals.findReferral(row.get("referral_id")));
+            appointment.setNotes(row.get("notes"));
             for (Map<String, String> link : database.query(
                     "SELECT resource_id FROM appointment_resource WHERE appointment_id = ? ORDER BY rowid",
                     appointment.getAppointmentId())) {
@@ -46,14 +47,22 @@ public class AppointmentMapper {
     }
 
     public void insert(Appointment appointment) {
-        database.update("INSERT INTO appointment VALUES (?, ?, ?, ?, ?, ?, ?)",
+        database.update("INSERT INTO appointment (appointment_id, patient_id, professional_id, service_id, "
+                        + "slot_id, referral_id, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 appointment.getAppointmentId(),
                 appointment.getPatient().getPatientId(),
                 appointment.getProfessional().getProfessionalId(),
                 appointment.getService().getServiceId(),
                 appointment.getSlot().getSlotId(),
                 appointment.getReferral() == null ? null : appointment.getReferral().getReferralId(),
-                appointment.getStatus().name());
+                appointment.getStatus().name(),
+                appointment.getNotes());
+    }
+
+    /** Saves a status change (cancel / close) and the additional notes. */
+    public void update(Appointment appointment) {
+        database.update("UPDATE appointment SET status = ?, notes = ? WHERE appointment_id = ?",
+                appointment.getStatus().name(), appointment.getNotes(), appointment.getAppointmentId());
     }
 
     public void insertResource(Appointment appointment, Resource resource) {

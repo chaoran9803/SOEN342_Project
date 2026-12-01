@@ -9,6 +9,7 @@ import datasource.ProfessionalMapper;
 import datasource.ReferralMapper;
 import datasource.ResourceMapper;
 import datasource.ServiceMapper;
+import datasource.WaitlistMapper;
 import domain.Appointment;
 import domain.AppointmentCatalog;
 import domain.AvailabilityController;
@@ -29,6 +30,9 @@ import domain.ResourceCatalog;
 import domain.ResourceController;
 import domain.Service;
 import domain.ServiceCatalog;
+import domain.Waitlist;
+import domain.WaitlistController;
+import domain.WaitlistEntry;
 import presentation.ConsoleUI;
 
 import java.time.ZoneId;
@@ -40,6 +44,9 @@ public class Main {
         try {
             database = new Database("db/clinic.db");
             database.createSchema("db/schema.sql");
+            // upgrade a clinic.db created before these columns existed
+            database.addColumnIfMissing("appointment", "notes", "TEXT");
+            database.addColumnIfMissing("referral", "referring_professional", "TEXT NOT NULL DEFAULT 'Unknown'");
         } catch (Exception e) {
             System.out.println("Could not open the database: " + e.getMessage());
             System.out.println("Run from the Code folder with lib/* on the classpath (see README).");
@@ -54,6 +61,7 @@ public class Main {
         PatientMapper patientMapper = new PatientMapper(database);
         ReferralMapper referralMapper = new ReferralMapper(database);
         AppointmentMapper appointmentMapper = new AppointmentMapper(database);
+        WaitlistMapper waitlistMapper = new WaitlistMapper(database);
 
         ClinicLocationCatalog locationCatalog = new ClinicLocationCatalog();
         ServiceCatalog serviceCatalog = new ServiceCatalog();
@@ -62,6 +70,7 @@ public class Main {
         PatientCatalog patientCatalog = new PatientCatalog();
         ReferralCatalog referralCatalog = new ReferralCatalog();
         AppointmentCatalog appointmentCatalog = new AppointmentCatalog();
+        Waitlist waitlist = new Waitlist();
 
         for (ClinicLocation location : locationMapper.findAll()) {
             locationCatalog.add(location);
@@ -88,6 +97,9 @@ public class Main {
                 serviceCatalog, referralCatalog, resourceCatalog)) {
             appointmentCatalog.add(appointment);
         }
+        for (WaitlistEntry entry : waitlistMapper.findAll(patientCatalog, professionalCatalog)) {
+            waitlist.add(entry);
+        }
 
         CsvGateway csvGateway = new CsvGateway();
         BookingController bookingController = new BookingController(patientCatalog, professionalCatalog,
@@ -100,7 +112,11 @@ public class Main {
         ResourceController resourceController = new ResourceController(appointmentCatalog, resourceCatalog,
                 appointmentMapper);
 
-        new ConsoleUI(bookingController, availabilityController, calendarExportController, resourceController).start();
+        WaitlistController waitlistController = new WaitlistController(waitlist, patientCatalog, professionalCatalog,
+                bookingController, waitlistMapper);
+
+        new ConsoleUI(bookingController, availabilityController, calendarExportController, resourceController,
+                waitlistController).start();
         database.close();
     }
 }

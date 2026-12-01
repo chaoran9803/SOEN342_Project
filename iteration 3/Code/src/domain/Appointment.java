@@ -15,6 +15,7 @@ public class Appointment {
     private AvailabilitySlot slot;
     private Referral referral;
     private List<Resource> resources = new ArrayList<>();
+    private String notes;
 
     public Appointment(String appointmentId, Patient patient, HealthcareProfessional professional,
                        Service service, AvailabilitySlot slot, Status status) {
@@ -87,6 +88,44 @@ public class Appointment {
         return status != Status.CANCELLED;
     }
 
+    /** An appointment can be cancelled or closed only while it is still open. */
+    public boolean isOpen() {
+        return status == Status.BOOKED || status == Status.CONFIRMED || status == Status.ARRIVED;
+    }
+
+    public void cancel() {
+        if (!isOpen()) {
+            throw new IllegalStateException("Appointment " + appointmentId + " is " + status + " and cannot be cancelled");
+        }
+        status = Status.CANCELLED;
+        slot.release();
+    }
+
+    /** Closes (finalizes) the appointment and records free-text additional notes. */
+    public void close(String additionalNotes) {
+        if (!isOpen()) {
+            throw new IllegalStateException("Appointment " + appointmentId + " is " + status + " and cannot be closed");
+        }
+        status = Status.COMPLETED;
+        notes = additionalNotes == null || additionalNotes.isBlank() ? null : additionalNotes.trim();
+    }
+
+    public String getNotes() {
+        return notes;
+    }
+
+    public void setNotes(String notes) {
+        this.notes = notes;
+    }
+
+    public java.time.LocalTime getStartTime() {
+        return slot.getStartTime();
+    }
+
+    public java.time.LocalTime getEndTime() {
+        return slot.getEndTime();
+    }
+
     public boolean overlaps(Appointment other) {
         return other.slot.overlaps(slot.getDate(), slot.getStartTime(), slot.getEndTime());
     }
@@ -96,7 +135,8 @@ public class Appointment {
         return appointmentId + "  " + slot.getDate() + " " + slot.getStartTime() + "-" + slot.getEndTime()
                 + "  " + patient.getName() + " with " + professional.getType() + " " + professional.getName()
                 + "  " + service.getName() + "  " + slot.getLocation().getName() + "  " + status
-                + (resources.isEmpty() ? "" : "  resources: " + resourceNames());
+                + (resources.isEmpty() ? "" : "  resources: " + resourceNames())
+                + (notes == null ? "" : "  notes: " + notes);
     }
 
     private String resourceNames() {

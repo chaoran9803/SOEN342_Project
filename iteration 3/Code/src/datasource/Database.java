@@ -63,6 +63,16 @@ public class Database {
         return rows;
     }
 
+    /** Upgrades a database created by an older version of the program. */
+    public void addColumnIfMissing(String table, String column, String definition) {
+        for (Map<String, String> row : query("PRAGMA table_info(" + table + ")")) {
+            if (column.equalsIgnoreCase(row.get("name"))) {
+                return;
+            }
+        }
+        update("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+    }
+
     public void close() throws SQLException {
         connection.close();
     }

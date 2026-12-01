@@ -47,8 +47,13 @@ public class AvailabilityController {
         return result;
     }
 
-    public int makeAvailability(String professionalId, String locationId, LocalDate startDate, LocalDate endDate,
-                                RepetitionPattern repetitionPattern, LocalTime startTime, LocalTime endTime) {
+    /**
+     * Creates the slots and returns them together with every date that was skipped and why
+     * (iteration 2 feedback: overlapping availability must not be skipped silently).
+     */
+    public AvailabilityResult makeAvailability(String professionalId, String locationId, LocalDate startDate,
+                                               LocalDate endDate, RepetitionPattern repetitionPattern,
+                                               LocalTime startTime, LocalTime endTime) {
         HealthcareProfessional professional = professionalCatalog.findProfessional(professionalId);
         if (professional == null) {
             throw new IllegalArgumentException("Professional " + professionalId + " not found");
@@ -60,12 +65,27 @@ public class AvailabilityController {
         if (!endTime.isAfter(startTime)) {
             throw new IllegalArgumentException("End time must be after start time");
         }
-        List<LocalDate> dates = dateController.generateDates(startDate, endDate, repetitionPattern);
-        List<AvailabilitySlot> created = professional.addAvailability(dates, startTime, endTime, location);
-        for (AvailabilitySlot slot : created) {
-            slotMapper.insert(slot);
+        if (endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException("End date must not be before start date");
         }
-        return created.size();
+        List<LocalDate> dates = dateController.generateDates(startDate, endDate, repetitionPattern);
+        AvailabilityResult result = new AvailabilityResult();
+        if (dates.isEmpty()) {
+            result.addSkipped("No date between " + startDate + " and " + endDate
+                    + " matches the selected repetition pattern");
+        }
+        for (LocalDate date : dates) {
+            AvailabilitySlot conflict = professional.findOverlappingSlot(date, startTime, endTime);
+            if (conflict != null) {
+                result.addSkipped(date + " " + startTime + "-" + endTime + " skipped: overlaps existing slot "
+                        + conflict.getSlotId() + " (" + conflict.getStartTime() + "-" + conflict.getEndTime() + ")");
+                continue;
+            }
+            AvailabilitySlot slot = professional.addSlot(date, startTime, endTime, location);
+            slotMapper.insert(slot);
+            result.addCreated(slot);
+        }
+        return result;
     }
 
     public int importAvailabilities(String fileName) throws IOException {

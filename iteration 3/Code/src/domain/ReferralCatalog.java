@@ -7,8 +7,10 @@ public class ReferralCatalog {
 
     private List<Referral> referrals = new ArrayList<>();
 
-    public Referral createReferral(Patient patient, Specialty specialty, String clinicalReason, String priority) {
-        Referral referral = new Referral(generateId(), patient, specialty, clinicalReason, priority);
+    public Referral createReferral(Patient patient, String referringProfessional, Specialty specialty,
+                                   String clinicalReason, String priority) {
+        Referral referral = new Referral(generateId(), patient, referringProfessional, specialty, clinicalReason,
+                priority);
         referrals.add(referral);
         return referral;
     }

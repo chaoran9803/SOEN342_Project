@@ -64,6 +64,14 @@ java -cp "out:lib/*" Main
 2. Choose **2** and enter `data/appointments.csv` to load the booked appointments (after step 1).
 3. Use the other options. Close and restart the program: the data is still there.
 
+New in Iteration III (menu 11-17):
+
+- **11 Cancel appointment** – frees the slot and lists the waitlisted patients who match it (highest priority first); the slot can be offered right away.
+- **12 Close appointment** – marks it COMPLETED and records free-text *additional notes* (fees, prescriptions, follow-up – payments and RAMQ transfer are out of scope).
+- **13-17 Waitlist** – request, view, change priority (1 = highest), remove, and offer a slot to a waitlisted patient (the offer is made by phone; if the patient declines, staff can remove them).
+- Booking now enforces the business rules from `OCL Constraints.md`: start before end, within the professional's availability, no double booking of professionals or resources ((9:00-9:30) and (9:30-10:00) do not overlap).
+- A `clinic.db` from an older version is upgraded automatically (new columns `appointment.notes`, `referral.referring_professional`, new table `waitlist_entry`).
+
 ## Layers
 
 - `presentation` – `ConsoleUI` (menu); talks only to the controllers

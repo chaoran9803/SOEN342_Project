@@ -14,6 +14,9 @@ import domain.Resource;
 import domain.ResourceController;
 import domain.Service;
 import domain.WeeklyPattern;
+import domain.AvailabilityResult;
+import domain.WaitlistController;
+import domain.WaitlistEntry;
 
 import java.io.IOException;
 import java.time.DayOfWeek;
@@ -35,13 +38,16 @@ public class ConsoleUI {
     private AvailabilityController availabilityController;
     private CalendarExportController calendarExportController;
     private ResourceController resourceController;
+    private WaitlistController waitlistController;
 
     public ConsoleUI(BookingController bookingController, AvailabilityController availabilityController,
-                     CalendarExportController calendarExportController, ResourceController resourceController) {
+                     CalendarExportController calendarExportController, ResourceController resourceController,
+                     WaitlistController waitlistController) {
         this.bookingController = bookingController;
         this.availabilityController = availabilityController;
         this.calendarExportController = calendarExportController;
         this.resourceController = resourceController;
+        this.waitlistController = waitlistController;
     }
 
     public void start() {
@@ -81,6 +87,27 @@ public class ConsoleUI {
                     case "10":
                         assignResources();
                         break;
+                    case "11":
+                        cancelAppointment();
+                        break;
+                    case "12":
+                        closeAppointment();
+                        break;
+                    case "13":
+                        requestWaitlist();
+                        break;
+                    case "14":
+                        viewWaitlist();
+                        break;
+                    case "15":
+                        changeWaitlistPriority();
+                        break;
+                    case "16":
+                        removeFromWaitlist();
+                        break;
+                    case "17":
+                        offerSlotToWaitlist();
+                        break;
                     case "0":
                         break;
                     default:
@@ -109,6 +136,13 @@ public class ConsoleUI {
         System.out.println("8. View appointments");
         System.out.println("9. Export appointments to iCalendar (.ics)");
         System.out.println("10. Assign resources to an appointment");
+        System.out.println("11. Cancel appointment");
+        System.out.println("12. Close appointment (with additional notes)");
+        System.out.println("13. Request waitlist");
+        System.out.println("14. View waitlist");
+        System.out.println("15. Change waitlist priority");
+        System.out.println("16. Remove from waitlist");
+        System.out.println("17. Offer a slot to a waitlisted patient");
         System.out.println("0. Exit");
     }
 
@@ -157,9 +191,18 @@ public class ConsoleUI {
         RepetitionPattern pattern = readPattern();
         LocalTime startTime = LocalTime.parse(read("Start time HH:MM"));
         LocalTime endTime = LocalTime.parse(read("End time HH:MM"));
-        int count = availabilityController.makeAvailability(professionalId, locationId, startDate, endDate,
-                pattern, startTime, endTime);
-        System.out.println("Created " + count + " availability slot(s).");
+        AvailabilityResult result = availabilityController.makeAvailability(professionalId, locationId,
+                startDate, endDate, pattern, startTime, endTime);
+        System.out.println("Created " + result.getCreatedSlots().size() + " availability slot(s).");
+        for (AvailabilitySlot slot : result.getCreatedSlots()) {
+            System.out.println("  + " + slot);
+        }
+        if (!result.getSkipped().isEmpty()) {
+            System.out.println("Not created (" + result.getSkipped().size() + "):");
+            for (String reason : result.getSkipped()) {
+                System.out.println("  - " + reason);
+            }
+        }
     }
 
     private void bookAppointment() {
@@ -191,10 +234,12 @@ public class ConsoleUI {
 
     private void createReferral() {
         String patientId = selectPatient();
+        String referringProfessional = read("Referring professional (name)");
         String specialty = read("Requested specialty");
         String reason = read("Clinical reason");
         String priority = read("Priority (e.g. Routine, Urgent)");
-        Referral referral = bookingController.createReferral(patientId, reason, priority, specialty);
+        Referral referral = bookingController.createReferral(patientId, referringProfessional, reason, priority,
+                specialty);
         System.out.println("Referral created: " + referral);
     }
 
@@ -262,6 +307,129 @@ public class ConsoleUI {
         List<String> resourceIds = Arrays.asList(read("Resource IDs (e.g. RS1,RS4)").split(","));
         resourceController.assignResources(appointmentId, resourceIds);
         System.out.println("Resources assigned.");
+    }
+
+    private boolean printOpenAppointments() {
+        List<Appointment> open = bookingController.getOpenAppointments();
+        if (open.isEmpty()) {
+            System.out.println("No open appointments.");
+            return false;
+        }
+        for (Appointment appointment : open) {
+            System.out.println(appointment);
+        }
+        return true;
+    }
+
+    private void cancelAppointment() {
+        if (!printOpenAppointments()) {
+            return;
+        }
+        String appointmentId = read("Appointment ID to cancel");
+        AvailabilitySlot freed = bookingController.cancelAppointment(appointmentId);
+        System.out.println("Appointment " + appointmentId + " cancelled. Slot " + freed.getSlotId() + " is free again.");
+        List<WaitlistEntry> eligible = waitlistController.getEligibleEntries(freed);
+        if (eligible.isEmpty()) {
+            System.out.println("No waitlisted patient matches this slot.");
+            return;
+        }
+        System.out.println("Eligible waitlisted patients (highest priority first):");
+        for (WaitlistEntry entry : eligible) {
+            System.out.println("  " + entry);
+        }
+        if (read("Offer the slot now? (y/n)").equalsIgnoreCase("y")) {
+            offerSlot(freed, eligible);
+        }
+    }
+
+    private void closeAppointment() {
+        if (!printOpenAppointments()) {
+            return;
+        }
+        String appointmentId = read("Appointment ID to close");
+        String notes = read("Additional notes (fees, prescriptions, follow-up..., blank for none)");
+        Appointment appointment = bookingController.closeAppointment(appointmentId, notes);
+        System.out.println("Appointment closed: " + appointment);
+    }
+
+    private void requestWaitlist() {
+        String patientId = selectPatient();
+        printProfessionals();
+        String professionalId = readOptional("Professional ID (blank for any)");
+        String specialty = readOptional("Specialty (blank for any)");
+        LocalDate startDate = readDate("From date YYYY-MM-DD (blank for no limit)");
+        LocalDate endDate = readDate("To date YYYY-MM-DD (blank for no limit)");
+        String priorityText = readOptional("Priority (1 = highest, blank = 3)");
+        int priority = priorityText == null ? 3 : Integer.parseInt(priorityText);
+        WaitlistEntry entry = waitlistController.requestWaitlist(patientId, professionalId, specialty, startDate,
+                endDate, priority);
+        System.out.println("Added to waitlist: " + entry);
+    }
+
+    private boolean viewWaitlist() {
+        List<WaitlistEntry> entries = waitlistController.getWaitlist();
+        if (entries.isEmpty()) {
+            System.out.println("The waitlist is empty.");
+            return false;
+        }
+        for (WaitlistEntry entry : entries) {
+            System.out.println(entry);
+        }
+        return true;
+    }
+
+    private void changeWaitlistPriority() {
+        if (!viewWaitlist()) {
+            return;
+        }
+        String entryId = read("Waitlist entry ID");
+        int priority = Integer.parseInt(read("New priority (1 = highest)"));
+        waitlistController.changePriority(entryId, priority);
+        System.out.println("Priority updated.");
+    }
+
+    private void removeFromWaitlist() {
+        if (!viewWaitlist()) {
+            return;
+        }
+        String entryId = read("Waitlist entry ID to remove");
+        waitlistController.removeFromWaitlist(entryId);
+        System.out.println("Removed from the waitlist.");
+    }
+
+    private void offerSlotToWaitlist() {
+        List<AvailabilitySlot> slots = searchAvailability();
+        if (slots.isEmpty()) {
+            return;
+        }
+        AvailabilitySlot slot = waitlistController.findSlot(read("Slot ID to offer"));
+        List<WaitlistEntry> eligible = waitlistController.getEligibleEntries(slot);
+        if (eligible.isEmpty()) {
+            System.out.println("No waitlisted patient matches this slot.");
+            return;
+        }
+        for (WaitlistEntry entry : eligible) {
+            System.out.println("  " + entry);
+        }
+        offerSlot(slot, eligible);
+    }
+
+    /** The offer is made by phone; staff records the answer. */
+    private void offerSlot(AvailabilitySlot slot, List<WaitlistEntry> eligible) {
+        String entryId = read("Waitlist entry ID to call (blank = " + eligible.get(0).getEntryId() + ")");
+        if (entryId.isEmpty()) {
+            entryId = eligible.get(0).getEntryId();
+        }
+        if (read("Did the patient accept the slot? (y/n)").equalsIgnoreCase("y")) {
+            for (Service service : bookingController.getServices()) {
+                System.out.println(service);
+            }
+            Appointment appointment = waitlistController.acceptOffer(entryId, slot.getSlotId(), read("Service ID"));
+            System.out.println("Appointment booked: " + appointment);
+        } else if (read("Remove the patient from the waitlist? (y/n)").equalsIgnoreCase("y")) {
+            waitlistController.removeFromWaitlist(entryId);
+            System.out.println("Removed from the waitlist.");
+        }
     }
 
     private String selectPatient() {

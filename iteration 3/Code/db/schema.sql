@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS referral (
     specialty_name TEXT NOT NULL REFERENCES specialty (name),
     clinical_reason TEXT,
     priority TEXT,
-    status TEXT NOT NULL
+    status TEXT NOT NULL,
+    referring_professional TEXT NOT NULL DEFAULT 'Unknown'
 );
 
 CREATE TABLE IF NOT EXISTS appointment (
@@ -71,13 +72,27 @@ CREATE TABLE IF NOT EXISTS appointment (
     service_id TEXT NOT NULL REFERENCES service (service_id),
     slot_id TEXT NOT NULL REFERENCES availability_slot (slot_id),
     referral_id TEXT REFERENCES referral (referral_id),
-    status TEXT NOT NULL
+    status TEXT NOT NULL CHECK (status IN ('BOOKED', 'CONFIRMED', 'ARRIVED', 'CANCELLED', 'COMPLETED')),
+    notes TEXT
 );
 
 CREATE TABLE IF NOT EXISTS appointment_resource (
     appointment_id TEXT NOT NULL REFERENCES appointment (appointment_id),
     resource_id TEXT NOT NULL REFERENCES resource (resource_id),
     PRIMARY KEY (appointment_id, resource_id)
+);
+
+CREATE TABLE IF NOT EXISTS waitlist_entry (
+    entry_id TEXT PRIMARY KEY,
+    patient_id TEXT NOT NULL REFERENCES patient (patient_id),
+    professional_id TEXT REFERENCES professional (professional_id),
+    specialty_name TEXT,
+    start_date TEXT,
+    end_date TEXT,
+    priority INTEGER NOT NULL CHECK (priority >= 1),
+    requested_on TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('WAITING', 'BOOKED', 'REMOVED')),
+    CHECK (professional_id IS NOT NULL OR specialty_name IS NOT NULL)
 );
 
 INSERT OR IGNORE INTO clinic_location VALUES ('L1', 'Main Clinic', 'Montreal');

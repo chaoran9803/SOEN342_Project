@@ -40,6 +40,11 @@ public class AvailabilitySlot {
         this.appointment = appointment;
     }
 
+    /** Frees the slot again, e.g. after the appointment was cancelled. */
+    public void release() {
+        this.appointment = null;
+    }
+
     public boolean overlaps(LocalDate otherDate, LocalTime otherStart, LocalTime otherEnd) {
         return date.equals(otherDate) && otherStart.isBefore(endTime) && otherEnd.isAfter(startTime);
     }

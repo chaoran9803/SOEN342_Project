@@ -4,5 +4,6 @@ public enum Status {
     BOOKED,
     CONFIRMED,
     ARRIVED,
-    CANCELLED
+    CANCELLED,
+    COMPLETED
 }

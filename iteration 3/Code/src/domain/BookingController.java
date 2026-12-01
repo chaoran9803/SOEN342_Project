@@ -68,12 +68,55 @@ public class BookingController {
             }
         }
 
+        String problem = appointmentCatalog.checkBooking(professional, slot);
+        if (problem != null) {
+            throw new IllegalArgumentException(problem);
+        }
         Appointment appointment = appointmentCatalog.createIfAvailable(patient, professional, service, slot,
                 Status.BOOKED, referral);
-        if (appointment == null) {
-            throw new IllegalArgumentException("Slot " + slotId + " is no longer available");
-        }
         appointmentMapper.insert(appointment);
+        return appointment;
+    }
+
+    /** Cancels the appointment and frees its slot. Returns the freed slot so it can be offered to the waitlist. */
+    public AvailabilitySlot cancelAppointment(String appointmentId) {
+        Appointment appointment = findAppointment(appointmentId);
+        try {
+            appointment.cancel();
+        } catch (IllegalStateException e) {
+            throw new IllegalArgumentException(e.getMessage());
+        }
+        appointmentMapper.update(appointment);
+        return appointment.getSlot();
+    }
+
+    /** Closes (finalizes) the appointment with free-text additional notes (replaces billing / RAMQ transfer). */
+    public Appointment closeAppointment(String appointmentId, String additionalNotes) {
+        Appointment appointment = findAppointment(appointmentId);
+        try {
+            appointment.close(additionalNotes);
+        } catch (IllegalStateException e) {
+            throw new IllegalArgumentException(e.getMessage());
+        }
+        appointmentMapper.update(appointment);
+        return appointment;
+    }
+
+    public List<Appointment> getOpenAppointments() {
+        List<Appointment> open = new java.util.ArrayList<>();
+        for (Appointment appointment : appointmentCatalog.getAppointments()) {
+            if (appointment.isOpen()) {
+                open.add(appointment);
+            }
+        }
+        return open;
+    }
+
+    private Appointment findAppointment(String appointmentId) {
+        Appointment appointment = appointmentCatalog.findAppointment(appointmentId);
+        if (appointment == null) {
+            throw new IllegalArgumentException("Appointment " + appointmentId + " not found");
+        }
         return appointment;
     }
 
@@ -88,12 +131,20 @@ public class BookingController {
         return patient;
     }
 
-    public Referral createReferral(String patientId, String clinicalReason, String priority, String specialty) {
+    public Referral createReferral(String patientId, String referringProfessional, String clinicalReason,
+                                   String priority, String specialty) {
         Patient patient = patientCatalog.findPatient(patientId);
         if (patient == null) {
             throw new IllegalArgumentException("Patient " + patientId + " not found");
         }
-        Referral referral = referralCatalog.createReferral(patient, new Specialty(specialty), clinicalReason, priority);
+        if (referringProfessional == null || referringProfessional.isBlank()) {
+            throw new IllegalArgumentException("A referral must identify the referring professional");
+        }
+        if (specialty == null || specialty.isBlank()) {
+            throw new IllegalArgumentException("A referral must identify the requested specialty");
+        }
+        Referral referral = referralCatalog.createReferral(patient, referringProfessional.trim(),
+                new Specialty(specialty.trim()), clinicalReason, priority);
         referralMapper.insert(referral);
         return referral;
     }

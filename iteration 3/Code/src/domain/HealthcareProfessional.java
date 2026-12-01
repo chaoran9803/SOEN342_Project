@@ -92,6 +92,15 @@ public class HealthcareProfessional extends Professional {
         return created;
     }
 
+    public AvailabilitySlot findOverlappingSlot(LocalDate date, LocalTime startTime, LocalTime endTime) {
+        for (AvailabilitySlot slot : slots) {
+            if (slot.overlaps(date, startTime, endTime)) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
     public void addSlot(AvailabilitySlot slot) {
         slots.add(slot);
     }

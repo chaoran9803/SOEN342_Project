@@ -4,14 +4,17 @@ public class Referral {
 
     private String referralId;
     private Patient patient;
+    private String referringProfessional;
     private Specialty specialty;
     private String clinicalReason;
     private String priority;
     private String status;
 
-    public Referral(String referralId, Patient patient, Specialty specialty, String clinicalReason, String priority) {
+    public Referral(String referralId, Patient patient, String referringProfessional, Specialty specialty,
+                    String clinicalReason, String priority) {
         this.referralId = referralId;
         this.patient = patient;
+        this.referringProfessional = referringProfessional;
         this.specialty = specialty;
         this.clinicalReason = clinicalReason;
         this.priority = priority;
@@ -26,6 +29,10 @@ public class Referral {
 
     public Patient getPatient() {
         return patient;
+    }
+
+    public String getReferringProfessional() {
+        return referringProfessional;
     }
 
     public String getClinicalReason() {
@@ -55,6 +62,7 @@ public class Referral {
     @Override
     public String toString() {
         return referralId + "  " + patient.getName() + " -> " + specialty.getName()
+                + "  referred by: " + referringProfessional
                 + "  priority: " + priority + "  reason: " + clinicalReason + "  " + status;
     }
 }

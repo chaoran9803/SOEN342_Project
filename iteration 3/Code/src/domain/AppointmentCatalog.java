@@ -14,7 +14,7 @@ public class AppointmentCatalog {
 
     public Appointment createIfAvailable(Patient patient, HealthcareProfessional professional, Service service,
                                          AvailabilitySlot slot, Status initialStatus, Referral referral) {
-        if (!slot.isAvailable()) {
+        if (checkBooking(professional, slot) != null) {
             return null;
         }
         Appointment appointment = new Appointment(generateId(), patient, professional, service, slot, initialStatus, referral);
@@ -24,8 +24,35 @@ public class AppointmentCatalog {
     }
 
     public void add(Appointment appointment) {
-        appointment.getSlot().occupy(appointment);
+        if (appointment.isActive()) {
+            appointment.getSlot().occupy(appointment);
+        }
         appointments.add(appointment);
+    }
+
+    /**
+     * Business rules for a new booking (also written as OCL constraints):
+     * start time before end time, inside the professional's availability, and no double booking.
+     * Returns null if the booking is allowed, otherwise the reason it is not.
+     */
+    public String checkBooking(HealthcareProfessional professional, AvailabilitySlot slot) {
+        if (!slot.getStartTime().isBefore(slot.getEndTime())) {
+            return "The start time must be before the end time";
+        }
+        if (slot.getProfessional() != professional || professional.findSlot(slot.getSlotId()) != slot) {
+            return "The time is not within " + professional.getName() + "'s availability";
+        }
+        if (!slot.isAvailable()) {
+            return "Slot " + slot.getSlotId() + " is already booked";
+        }
+        for (Appointment other : appointments) {
+            if (other.isActive() && other.getProfessional() == professional
+                    && other.getSlot().overlaps(slot.getDate(), slot.getStartTime(), slot.getEndTime())) {
+                return professional.getName() + " is already booked at that time (appointment "
+                        + other.getAppointmentId() + ")";
+            }
+        }
+        return null;
     }
 
     public Appointment findAppointment(String appointmentId) {

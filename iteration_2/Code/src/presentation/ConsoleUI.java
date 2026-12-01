@@ -2,6 +2,7 @@ package presentation;
 
 import domain.Appointment;
 import domain.AvailabilityController;
+import domain.AvailabilityResult;
 import domain.AvailabilitySlot;
 import domain.BookingController;
 import domain.ClinicLocation;
@@ -95,8 +96,9 @@ public class ConsoleUI {
 
     private void importAvailabilities() throws IOException {
         String fileName = read("File name (e.g. data/availabilities.csv)");
-        int count = availabilityController.importAvailabilities(fileName);
-        System.out.println("Imported " + count + " availability slot(s).");
+        AvailabilityResult result = availabilityController.importAvailabilities(fileName);
+        System.out.println("Imported " + result.getCreatedCount() + " availability slot(s).");
+        printSkipped(result);
     }
 
     private void importAppointments() throws IOException {
@@ -138,9 +140,22 @@ public class ConsoleUI {
         RepetitionPattern pattern = readPattern();
         LocalTime startTime = LocalTime.parse(read("Start time HH:MM"));
         LocalTime endTime = LocalTime.parse(read("End time HH:MM"));
-        int count = availabilityController.makeAvailability(professionalId, locationId, startDate, endDate,
-                pattern, startTime, endTime);
-        System.out.println("Created " + count + " availability slot(s).");
+        AvailabilityResult result = availabilityController.makeAvailability(professionalId, locationId,
+                startDate, endDate, pattern, startTime, endTime);
+        System.out.println("Created " + result.getCreatedCount() + " availability slot(s).");
+        for (AvailabilitySlot slot : result.getCreatedSlots()) {
+            System.out.println("  + " + slot);
+        }
+        printSkipped(result);
+    }
+
+    private void printSkipped(AvailabilityResult result) {
+        if (result.hasSkipped()) {
+            System.out.println("Not created (" + result.getSkipped().size() + "):");
+            for (String reason : result.getSkipped()) {
+                System.out.println("  - " + reason);
+            }
+        }
     }
 
     private void bookAppointment() {
